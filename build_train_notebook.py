@@ -282,11 +282,14 @@ at a time and check each print before continuing. If
 **Before running:**
 0. Restart the kernel first if this session already ran a notebook —
    the old model otherwise stays in GPU memory.
-1. Notebook Settings → Accelerator → **GPU L4 x4 (required)**. Attach
+1. Notebook Settings → Accelerator → **GPU**. L4 x4 was NOT offered
+   in the Kaggle UI on 30 Nov (only T4 x2) — training runs on T4 x2,
+   which is fine: the 4-bit model is ~10 GB on one 15.6 GB T4. Attach
    the QAT model as an input first (right panel → Input → Add input →
-   Models → `e4b-it-qat-w4a16-ct`). L4 has no internet, so the attached
-   input is required. No other input is needed: the dataset and the
-   submission sources are embedded in this notebook.
+   Models → `e4b-it-qat-w4a16-ct`). No other input is needed: the
+   dataset and the submission sources are embedded in this notebook.
+   The T4 session has internet, so the compressed-tensors install cell
+   below works there (an L4 session has none).
 2. Accept the Gemma license on the `google/gemma-4` model page, or add
    a Hugging Face token as a Kaggle secret named `HF_TOKEN`.
 3. Run the cells top to bottom. Training is small (21 pairs, 3 epochs,
@@ -303,7 +306,7 @@ print("cuda available:", torch.cuda.is_available())
 for i in range(torch.cuda.device_count()):
     p = torch.cuda.get_device_properties(i)
     print(f"GPU {i}: {p.name}, {p.total_memory / 1e9:.1f} GB")
-assert torch.cuda.is_available(), "Enable GPU in Notebook Settings (L4 x4)"
+assert torch.cuda.is_available(), "Enable GPU in Notebook Settings"
 """),
     code("""# peft is the only extra dependency. L4 sessions have NO internet, so
 # it cannot be installed there — it must already be in the image.
@@ -318,6 +321,14 @@ except ImportError:
     print("so that %pip install -q peft works, or attach peft as an input.")
     print("Do not continue to the training cell until peft imports.")
     raise SystemExit("peft missing")
+"""),
+    code("""# compressed-tensors is required to load the QAT w4a16 checkpoint
+# (transformers raises ImportError without it), and it is NOT in the
+# T4 image — the 30 Nov training run failed on the model-load cell
+# for exactly this. Same install the baseline notebook
+# (gemma_agent.ipynb) uses. Run this before the model-load cell.
+# The T4 session has internet, so pip works here (L4 has none).
+%pip install -q "compressed-tensors>=0.15.0"
 """),
     code(SETUP_CELL),
     code(LOAD_CELL),
@@ -335,7 +346,7 @@ Do NOT submit this zip blind. Two checks, in order:
    slot for the best version). The daily leaderboard is the real test;
    a local pass rate on 21 known bugs is not a leaderboard score.
 
-If the adapter makes things worse, submit the base-model v2 zip
+If the adapter makes things worse, submit the base-model v3 zip
 instead — it is already built and validated."""),
 ]
 
