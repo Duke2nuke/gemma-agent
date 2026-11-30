@@ -9,8 +9,8 @@ tools:
   - get_code_neighbors
   - get_code_subgraph
 generate_content_config:
-  temperature: 0.1
-  top_p: 0.9
+  temperature: 0
+  top_p: 1.0
   top_k: 40
   max_output_tokens: 4096
   seed: 42

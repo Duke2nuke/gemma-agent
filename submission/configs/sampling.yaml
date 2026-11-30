@@ -1,5 +1,5 @@
-temperature: 0.1
-top_p: 0.9
+temperature: 0
+top_p: 1.0
 top_k: 40
 max_output_tokens: 8192
 seed: 42
