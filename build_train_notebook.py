@@ -1,11 +1,12 @@
 """Build train_lora.ipynb: LoRA fine-tune of the QAT E4B base.
 
-DRAFT — never run on a GPU. The training step (PEFT on the compressed-
-tensors QAT checkpoint, inside the multimodal Gemma4ForConditional-
-Generation model) is the one part of this repo not yet verified in a
-real session. Verify it in the Kaggle session before trusting a run:
-if prepare_model_for_kbit_training fails on this model, stop and report
-the error instead of working around it.
+DRAFT — the stock prepare_model_for_kbit_training OOMs on a 14.5 GB T4
+(it upcasts all 4.59B bf16 weights to fp32). The training cell now uses
+the manual prep instead (freeze base + gradient checkpointing +
+norm-only fp32 cast), authorized by Aarambh on 30 Nov — standard QLoRA
+prep. Verify it in the Kaggle session before trusting a run: the
+training cell must print "manual prep done" and the loss must fall
+before the adapter is trusted.
 
 What it does, in order:
 1. Loads the QAT 4-bit E4B checkpoint exactly like gemma_agent.ipynb
@@ -113,17 +114,38 @@ print("model.device:", model.device)
 '''
 
 TRAIN_CELL = '''import torch
-from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+from peft import LoraConfig, get_peft_model
 from transformers import Trainer, TrainingArguments
 from torch.utils.data import Dataset
 
 # --- Prepare the quantized model for LoRA training -------------------------
-# DRAFT-ONLY step: if prepare_model_for_kbit_training raises on this
-# multimodal checkpoint, STOP and report the error. Do not work around it
-# with a manual hook or a different load: a wrong preparation silently
-# trains the wrong weights.
+# MANUAL PREP (30 Nov, authorized by Aarambh): prepare_model_for_kbit_training
+# OOMs on a 14.5 GB T4 — it upcasts all 4.59B bf16 weights to fp32 (~10.5 GiB
+# extra). The manual equivalent below is the standard QLoRA prep and keeps
+# the frozen base in its inference form (quantized/bf16) instead:
+#   1. freeze every base parameter (only the LoRA adapter trains),
+#   2. gradient checkpointing on, with input grads required so the
+#      checkpointed graph still receives gradients,
+#   3. cast only the small norm layers to fp32 for stability.
+# The base weights are frozen either way, so their dtype only affects
+# forward numerics — and at inference the harness runs them quantized,
+# exactly as here. Do NOT reintroduce a full-model fp32 upcast.
 model.config.use_cache = False
-model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+for _p in model.parameters():
+    _p.requires_grad = False
+model.gradient_checkpointing_enable()
+if hasattr(model, "enable_input_require_grads"):
+    model.enable_input_require_grads()
+else:
+    def _make_inputs_require_grad(module, inp, out):
+        t = out[0] if isinstance(out, tuple) else out
+        if isinstance(t, torch.Tensor):
+            t.requires_grad_(True)
+    model.get_input_embeddings().register_forward_hook(_make_inputs_require_grad)
+for _name, _mod in model.named_modules():
+    if "norm" in _name.lower():
+        _mod.to(torch.float32)
+print("manual prep done: base frozen, grad checkpointing on, norms in fp32")
 
 peft_config = LoraConfig(
     r=16,
@@ -274,10 +296,11 @@ Fine-tune the QAT 4-bit E4B base on the 21 verified before/after fix
 pairs (`lora_dataset.jsonl`, embedded in this notebook), then build a
 submission.zip that includes the trained adapter.
 
-**Status: DRAFT — never run on a GPU.** The PEFT step on this QAT
-multimodal checkpoint is unverified. In the session, run the cells one
-at a time and check each print before continuing. If
-`prepare_model_for_kbit_training` raises, STOP and report the error.
+**Status: DRAFT — the stock `prepare_model_for_kbit_training` OOMs on
+a T4 (it upcasts all weights to fp32).** The training cell uses the
+manual prep instead (freeze + gradient checkpointing + norm-only fp32
+cast), authorized 30 Nov. In the session, run the cells one at a time
+and check each print before continuing.
 
 **Before running:**
 0. Restart the kernel first if this session already ran a notebook —
