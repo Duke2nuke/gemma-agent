@@ -41,7 +41,8 @@ for p in sorted((ROOT / "submission").rglob("*")):
     if p.is_file():
         SUBMISSION_FILES[str(p.relative_to(ROOT / "submission"))] = p.read_text()
 
-SETUP_CELL = '''import sys
+SETUP_CELL = '''import json
+import sys
 from pathlib import Path
 
 # Embedded by build_train_notebook.py: the verified 21-pair dataset and
