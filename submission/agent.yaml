@@ -14,4 +14,5 @@ tools:
   - get_code_neighbors
   - get_code_subgraph
   - agent_tool: {config_path: sub_agents/code_explorer.yaml, skip_summarization: true}
+  - agent_tool: {config_path: sub_agents/code_reviewer.yaml, skip_summarization: true}
 generate_content_config: !include configs/sampling.yaml
