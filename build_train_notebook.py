@@ -151,15 +151,31 @@ print("manual prep done: base frozen, grad checkpointing on, norms in fp32")
 # Suffix matching ("q_proj") also catches the vision tower's attention,
 # whose projections are Gemma4ClippableLinear — peft cannot wrap those
 # (ValueError, 2 Dec run). Build the target list from the language
-# model explicitly instead.
+# model explicitly instead. Only modules peft can actually wrap count:
+# the QAT checkpoint's quantized linears do not expose a .weight
+# attribute, and peft's wrapper reads it (AttributeError, 2 Dec rerun).
+# A partially-wrapped model from a failed get_peft_model must NOT be
+# reused — re-run the model-load cell before this cell so the model is
+# pristine.
 _proj_names = ("q_proj", "k_proj", "v_proj", "o_proj",
                "gate_proj", "up_proj", "down_proj")
-_target_modules = [
-    _n for _n, _m in model.named_modules()
+_all_proj = [
+    (_n, _m) for _n, _m in model.named_modules()
     if ".language_model." in _n and _n.rsplit(".", 1)[-1] in _proj_names
 ]
-print(f"LoRA target modules: {len(_target_modules)} (language model only)")
-assert _target_modules, "no language-model projection modules found"
+_target_modules = [
+    _n for _n, _m in _all_proj
+    if isinstance(_m, torch.nn.Linear) and hasattr(_m, "weight")
+]
+_skipped = [
+    _n for _n, _m in _all_proj
+    if not (isinstance(_m, torch.nn.Linear) and hasattr(_m, "weight"))
+]
+print(f"LoRA target modules: {len(_target_modules)} (language model only), "
+      f"skipped {len(_skipped)} without a wrappable weight")
+for _n in _skipped[:10]:
+    print("  skipped:", _n)
+assert len(_target_modules) >= 100, "too few wrappable projection modules for LoRA"
 
 peft_config = LoraConfig(
     r=16,
