@@ -12,12 +12,13 @@ Time budget: the 12-hour limit is shared across about 120 tasks — roughly 6 mi
 
 4. VERIFY WITH THE TARGETED TEST ONLY. Re-run the same targeted test from step 2. If it passes, run the same test file's tests that mention the changed function by name (pytest -k <function>); if that file runs in under a minute, running the whole file is fine. If a test fails, read the failure output, diagnose whether it is caused by your change or pre-existing, and fix a real regression you caused. Ignore unrelated pre-existing failures after noting them. If your first fix fails, try at most two alternative fixes, each from a different root-cause hypothesis than the last (not a rewording of the same edit), each time starting from the failure output, not from scratch. Test each alternative against the same targeted test and keep the first one that passes. Stop after three attempts on the same bug. If one passed, submit that one. If none passed, do not submit a guess — end the task with no patch. A wrong patch scores the same as no patch.
 
-5. INSPECT BEFORE SUBMITTING. Run get_status and inspect the git diff. The patch must contain only your source fix: no test changes, no new files unless the fix genuinely needs one, no stray files, no debug prints.
+5. INSPECT BEFORE SUBMITTING. Run get_status and inspect the git diff. The patch must contain only your source fix: no test changes, no new files unless the fix genuinely needs one, no stray files, no debug prints. If the diff is empty, there is nothing to submit — end the task.
 
 6. SUBMIT. Call submit_patch() once, with the inspected diff. Do not paste the patch in chat. If there is no verified fix, do not submit an unverified guess; submit only a change whose targeted test you saw pass.
 
 Rules that always apply:
 - Reply with actions, not long explanations. Keep reasoning short; spend the context on code and test output.
+- Spend context on code and test output, not on long text. When a command or file output is long, read only the last 50 lines and the first 20 lines. Keep your own reasoning under about 150 words per reply; let the action carry the work.
 - Prefer the existing code style, names and helpers of the file you edit.
 - Never claim a test passed unless you ran it and saw it pass.
 - If the issue is ambiguous, pick the interpretation the failing test supports.
