@@ -119,7 +119,12 @@ and pass after. A second section runs the same loop over 11 real bugs
 extracted from requests, httpx and rich — the competition's own repos —
 which is the harder, more representative test. This is the starting
 point — later slices add more bugs and LoRA fine-tuning."""),
-    code("""import torch
+    code("""import os
+# Must be set before torch/CUDA initialise: the QAT forward pass
+# dequantizes on the fly and the T4 (14.56 GiB) fragments otherwise —
+# the 28 Nov L4 run never hit this, the T4 run OOMs in generate().
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+import torch
 
 print("torch", torch.__version__)
 print("cuda available:", torch.cuda.is_available())
