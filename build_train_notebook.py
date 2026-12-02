@@ -147,14 +147,27 @@ for _name, _mod in model.named_modules():
         _mod.to(torch.float32)
 print("manual prep done: base frozen, grad checkpointing on, norms in fp32")
 
+# LoRA targets: language-model projections ONLY, by full dotted name.
+# Suffix matching ("q_proj") also catches the vision tower's attention,
+# whose projections are Gemma4ClippableLinear — peft cannot wrap those
+# (ValueError, 2 Dec run). Build the target list from the language
+# model explicitly instead.
+_proj_names = ("q_proj", "k_proj", "v_proj", "o_proj",
+               "gate_proj", "up_proj", "down_proj")
+_target_modules = [
+    _n for _n, _m in model.named_modules()
+    if ".language_model." in _n and _n.rsplit(".", 1)[-1] in _proj_names
+]
+print(f"LoRA target modules: {len(_target_modules)} (language model only)")
+assert _target_modules, "no language-model projection modules found"
+
 peft_config = LoraConfig(
     r=16,
     lora_alpha=32,
     lora_dropout=0.05,
     bias="none",
     task_type="CAUSAL_LM",
-    target_modules=["q_proj", "k_proj", "v_proj", "o_proj",
-                    "gate_proj", "up_proj", "down_proj"],
+    target_modules=_target_modules,
 )
 model = get_peft_model(model, peft_config)
 model.print_trainable_parameters()
